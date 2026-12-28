@@ -189,29 +189,32 @@ fun SetupScreen(
                     Text("Informações", style = MaterialTheme.typography.titleLarge)
                     Text("Idade, peso e altura entram no IMC e na TMB. O peso-alvo puxa superávit ou déficit.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
-                        value = if (state.age == 0) "" else state.age.toString(),
+                        value = state.ageText,
                         onValueChange = onAge,
                         label = { Text("Idade") },
                         suffix = { Text("anos") },
+                        placeholder = { Text("28") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
-                            value = formatNumber(state.weightKg),
+                            value = state.weightText,
                             onValueChange = onWeight,
                             label = { Text("Peso") },
                             suffix = { Text("kg") },
+                            placeholder = { Text("75") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
-                            value = formatNumber(state.heightCm),
+                            value = state.heightText,
                             onValueChange = onHeight,
                             label = { Text("Altura") },
                             suffix = { Text("cm") },
+                            placeholder = { Text("175") },
                             supportingText = { Text("Pode ser 175 ou 1,75") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -219,10 +222,11 @@ fun SetupScreen(
                         )
                     }
                     OutlinedTextField(
-                        value = if (state.targetWeightKg <= 0f) "" else formatNumber(state.targetWeightKg),
+                        value = state.targetWeightText,
                         onValueChange = onTargetWeight,
                         label = { Text("Peso que você quer") },
                         suffix = { Text("kg") },
+                        placeholder = { Text("manter o atual") },
                         supportingText = { Text("Pode deixar vazio se for manter o atual") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -455,9 +459,6 @@ private fun CircField(label: String, value: String, onChange: (String) -> Unit) 
         modifier = Modifier.fillMaxWidth()
     )
 }
-
-private fun formatNumber(value: Float): String =
-    if (value % 1f == 0f) value.toInt().toString() else value.toString()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -44,9 +44,13 @@ data class SetupUiState(
     val autoFichaSwap: Boolean = true,
     val cardioPreference: CardioPreference = CardioPreference.TREADMILL,
     val split: SplitType = SplitType.ABC,
-    val age: Int = 28,
-    val weightKg: Float = 75f,
-    val heightCm: Float = 175f,
+    val age: Int = 0,
+    val weightKg: Float = 0f,
+    val heightCm: Float = 0f,
+    val ageText: String = "",
+    val weightText: String = "",
+    val heightText: String = "",
+    val targetWeightText: String = "",
     val mealCount: Int = 4,
     val bicepsCm: String = "",
     val tricepsCm: String = "",
@@ -86,7 +90,11 @@ data class SetupUiState(
     val canContinue: Boolean
         get() = when (step) {
             1 -> body != null
-            2 -> age in 14..80 && weightKg in 40f..220f && heightCm in 140f..220f && mealCount in 3..5
+            2 -> age in 14..80 &&
+                weightKg in 40f..220f &&
+                heightCm in 140f..220f &&
+                (!nutritionEnabled || mealCount in 3..5) &&
+                (targetWeightText.isBlank() || targetWeightKg in 40f..220f)
             6 -> goals.isNotEmpty() && (TrainingFocus.SPECIFIC_GROUPS !in goals || groups.isNotEmpty())
             7 -> experience != null
             9 -> days.size in 3..6
@@ -117,26 +125,22 @@ class SetupViewModel(
     fun setAutoRest(enabled: Boolean) = _state.update { it.copy(autoRest = enabled) }
     fun setAutoFichaSwap(enabled: Boolean) = _state.update { it.copy(autoFichaSwap = enabled) }
     fun setCardioPreference(pref: CardioPreference) = _state.update { it.copy(cardioPreference = pref) }
-    fun setAge(raw: String) = raw.filter { it.isDigit() }.take(3).toIntOrNull()?.let { value ->
-        _state.update { it.copy(age = value) }
+    fun setAge(raw: String) {
+        val clean = raw.filter { it.isDigit() }.take(3)
+        _state.update { it.copy(ageText = clean, age = clean.toIntOrNull() ?: 0) }
     }
-    fun setWeight(raw: String) = raw.replace(",", ".").toFloatOrNull()?.let { value ->
-        _state.update { it.copy(weightKg = value) }
+    fun setWeight(raw: String) {
+        val clean = sanitizeDecimal(raw)
+        _state.update { it.copy(weightText = clean, weightKg = parseDecimal(clean) ?: 0f) }
     }
     fun setHeight(raw: String) {
-        val value = raw.replace(",", ".").toFloatOrNull() ?: return
-        val cm = if (value > 0f && value < 3f) value * 100f else value
-        _state.update { it.copy(heightCm = cm) }
+        val clean = sanitizeDecimal(raw)
+        _state.update { it.copy(heightText = clean, heightCm = parseHeightCm(clean)) }
     }
     fun setMeals(count: Int) = _state.update { it.copy(mealCount = count.coerceIn(3, 5)) }
     fun setTargetWeight(raw: String) {
-        if (raw.isBlank()) {
-            _state.update { it.copy(targetWeightKg = 0f) }
-            return
-        }
-        raw.replace(",", ".").toFloatOrNull()?.let { value ->
-            _state.update { it.copy(targetWeightKg = value) }
-        }
+        val clean = sanitizeDecimal(raw)
+        _state.update { it.copy(targetWeightText = clean, targetWeightKg = parseDecimal(clean) ?: 0f) }
     }
     fun setDayActivity(value: DayActivity) = _state.update { it.copy(dayActivity = value) }
     fun setSleepBand(value: SleepBand) = _state.update { it.copy(sleepBand = value) }
@@ -357,6 +361,10 @@ class SetupViewModel(
             age = config.age,
             weightKg = config.weightKg,
             heightCm = config.heightCm,
+            ageText = if (config.age > 0) config.age.toString() else "",
+            weightText = fmtNum(config.weightKg),
+            heightText = fmtNum(config.heightCm),
+            targetWeightText = if (config.targetWeightKg >= 40f) fmtNum(config.targetWeightKg) else "",
             mealCount = config.mealCount,
             bicepsCm = fmtCm(circ.bicepsCm),
             tricepsCm = fmtCm(circ.tricepsCm),
@@ -379,5 +387,27 @@ class SetupViewModel(
         value == null || value <= 0f -> ""
         value % 1f == 0f -> value.toInt().toString()
         else -> "%.1f".format(value)
+    }
+
+    private fun fmtNum(value: Float): String = when {
+        value <= 0f -> ""
+        value % 1f == 0f -> value.toInt().toString()
+        else -> value.toString().replace('.', ',')
+    }
+
+    private fun sanitizeDecimal(raw: String): String {
+        val filtered = raw.filter { it.isDigit() || it == ',' || it == '.' }.take(6)
+        val sep = filtered.indexOfFirst { it == ',' || it == '.' }
+        if (sep < 0) return filtered
+        return filtered.take(sep + 1) + filtered.drop(sep + 1).filter { it.isDigit() }
+    }
+
+    private fun parseDecimal(raw: String): Float? =
+        raw.replace(",", ".").toFloatOrNull()
+
+    private fun parseHeightCm(raw: String): Float {
+        val value = parseDecimal(raw) ?: return 0f
+        val meters = (raw.contains(',') || raw.contains('.')) && value > 0f && value < 3f
+        return if (meters) value * 100f else value
     }
 }

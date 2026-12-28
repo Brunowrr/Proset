@@ -2365,7 +2365,7 @@ function pickLocalBackup(){
   }
   inp.click();
 }
-function minStep(){ return state.body ? 2 : 0; }
+function minStep(){ return state.adjusting ? 2 : 0; }
 function setupInner(){
   if(state.step===3) return Math.max(0, Math.min(3, state.lifeAsk||0))/4;
   if(state.step===10) return Math.max(0, Math.min(2, state.prefAsk||0))/3;
@@ -2380,7 +2380,7 @@ function setupBack(){
   if(state.step===3 && (state.lifeAsk||0)>0){ state.lifeAsk-=1; state.generating=false; render(); return; }
   if(state.step===10 && (state.prefAsk||0)>0){ state.prefAsk-=1; state.generating=false; render(); return; }
   state.step--;
-  if(state.step===1 && state.body) state.step=minStep();
+  if(state.adjusting && state.step<2) state.step=2;
   if(state.step===4 && !nutritionOn()) state.step=3;
   if(state.step===3) state.lifeAsk=3;
   if(state.step===10) state.prefAsk=2;
@@ -2395,6 +2395,17 @@ function setupNext(){
     setTimeout(()=>{ state.generating=false; render(); },900);
     return;
   }
+  if(state.step===2){
+    state.height=parseHeight(state.heightText||state.height);
+    if(state.height) state.heightText=metricText(state.height);
+    state.weight=parseFloat(String(state.weightText||state.weight||"").replace(",","."))||0;
+    if(state.weight) state.weightText=metricText(state.weight);
+    state.age=+state.age||0;
+    if(state.age) state.ageText=String(state.age);
+    const target=parseFloat(String(state.targetText||"").replace(",","."))||0;
+    state.targetWeight=target>=40?target:0;
+    state.targetText=state.targetWeight?metricText(state.targetWeight):"";
+  }
   if(state.step<11){
     state.step++;
     if(state.step===1 && state.body) state.step=2;
@@ -2407,7 +2418,7 @@ function setupNext(){
   generate();
 }
 
-const state={step:0,body:null,exp:null,age:28,weight:75,height:175,meals:4,circ:{biceps:"",triceps:"",chest:"",legs:"",glutes:""},days:new Set(["MONDAY","WEDNESDAY","FRIDAY"]),focus:"HYPERTROPHY",goals:new Set(["HYPERTROPHY"]),groups:new Set(),avoided:new Set(),adapted:new Set(),autoRest:true,autoFicha:true,fichaLocked:0,cardioPref:"TREADMILL",targetWeight:0,dayActivity:"DESK",sleepBand:"GOOD",sessionLen:"STANDARD",trainPlace:"GYM",lifeAsk:0,prefAsk:0,dietStyle:"OMNIVORE",nutrition:true,supps:new Set(),sound:"spark",voice:true,proximity:true,askFeel:true,oled:true,notifyTrain:true,notifyWater:true,notifyRest:true,split:"ABC",onboarded:false,adjusting:false,editWeight:false,bakAsk:false,tab:"today",finished:false,history:JSON.parse(localStorage.getItem("proset_history")||"[]"),foodHistory:JSON.parse(localStorage.getItem("proset_food")||"[]"),workout:null,openDay:null,resting:false,restPaused:false,restLeft:0,restTotal:90,holding:false,holdPaused:false,holdElapsed:0,holdTotal:45,holdUp:false,counting:false,proxCount:0,proxNear:false,proxArmed:false,proxTarget:12,explain:false,generating:false,flash:null,pendingStamp:null,mealUi:null,extras:[],evoNote:null,pick:null,tip:null,splash:true,panelSeg:"train",panelRange:30,waterGlass:250,waterOpen:false,eatArmed:null,demoOpen:false,demoPlay:false,platesOpen:false,plateBar:null,swapOpen:null,reportOpen:false,shopOpen:false,shopGot:new Set(),notifyBanner:null,reportScope:null};
+const state={step:0,body:null,exp:null,age:0,weight:0,height:0,ageText:"",weightText:"",heightText:"",targetText:"",meals:4,circ:{biceps:"",triceps:"",chest:"",legs:"",glutes:""},days:new Set(["MONDAY","WEDNESDAY","FRIDAY"]),focus:"HYPERTROPHY",goals:new Set(["HYPERTROPHY"]),groups:new Set(),avoided:new Set(),adapted:new Set(),autoRest:true,autoFicha:true,fichaLocked:0,cardioPref:"TREADMILL",targetWeight:0,dayActivity:"DESK",sleepBand:"GOOD",sessionLen:"STANDARD",trainPlace:"GYM",lifeAsk:0,prefAsk:0,dietStyle:"OMNIVORE",nutrition:true,supps:new Set(),sound:"spark",voice:true,proximity:true,askFeel:true,oled:true,notifyTrain:true,notifyWater:true,notifyRest:true,split:"ABC",onboarded:false,adjusting:false,editWeight:false,bakAsk:false,tab:"today",finished:false,history:JSON.parse(localStorage.getItem("proset_history")||"[]"),foodHistory:JSON.parse(localStorage.getItem("proset_food")||"[]"),workout:null,openDay:null,resting:false,restPaused:false,restLeft:0,restTotal:90,holding:false,holdPaused:false,holdElapsed:0,holdTotal:45,holdUp:false,counting:false,proxCount:0,proxNear:false,proxArmed:false,proxTarget:12,explain:false,generating:false,flash:null,pendingStamp:null,mealUi:null,extras:[],evoNote:null,pick:null,tip:null,splash:true,panelSeg:"train",panelRange:30,waterGlass:250,waterOpen:false,eatArmed:null,demoOpen:false,demoPlay:false,platesOpen:false,plateBar:null,swapOpen:null,reportOpen:false,shopOpen:false,shopGot:new Set(),notifyBanner:null,reportScope:null};
 let splashTimer=null;
 let splashDemo=false;
 let restTimer=null;
@@ -3444,7 +3455,34 @@ function finishHold(){
   stopHold();
   okSet();
 }
-function parseHeight(raw){ const n=parseFloat(String(raw).replace(",",".")); if(!n) return 0; return n>0&&n<3?Math.round(n*100):n; }
+function cleanDecimal(raw){
+  const filtered=String(raw||"").replace(/[^\d.,]/g,"").slice(0,6);
+  const sep=filtered.search(/[.,]/);
+  if(sep<0) return filtered;
+  return filtered.slice(0,sep+1)+filtered.slice(sep+1).replace(/[^\d]/g,"");
+}
+function parseHeight(raw){
+  const s=String(raw||"").replace(",",".");
+  const n=parseFloat(s);
+  if(!n) return 0;
+  if(s.includes(".") && n>0 && n<3) return Math.round(n*100);
+  return n;
+}
+function metricText(n){ return n?String(n).replace(".",","):""; }
+function setupMetricsOk(){
+  const age=+state.age||0;
+  const weight=parseFloat(String(state.weightText||state.weight||"").replace(",","."))||0;
+  const height=parseHeight(state.heightText||state.height);
+  const targetRaw=String(state.targetText||"").trim();
+  const target=targetRaw? (parseFloat(targetRaw.replace(",","."))||0) : 0;
+  const targetOk=!targetRaw || (target>=40 && target<=220);
+  return age>=14 && age<=80 && weight>=40 && weight<=220 && height>=140 && height<=220 && targetOk;
+}
+function syncSetupContinue(){
+  const next=document.getElementById("next");
+  if(!next || state.step!==2) return;
+  next.disabled=!setupMetricsOk();
+}
 function lagging(){
   const h=state.height, female=state.body==="FEMALE";
   const spec=female?{biceps:.16,triceps:.15,chest:.5,legs:.32,glutes:.56}:{biceps:.2,triceps:.18,chest:.58,legs:.33,glutes:.54};
@@ -3850,6 +3888,7 @@ let setupSnap=null;
 function snapshotSetup(){
   setupSnap={
     step:state.step, body:state.body, exp:state.exp, age:state.age, weight:state.weight, height:state.height,
+    ageText:state.ageText, weightText:state.weightText, heightText:state.heightText, targetText:state.targetText,
     meals:state.meals, circ:Object.assign({}, state.circ), days:new Set(state.days), focus:state.focus,
     goals:new Set(state.goals), groups:new Set(state.groups), avoided:new Set(state.avoided),
     adapted:new Set(state.adapted), autoRest:state.autoRest, autoFicha:state.autoFicha!==false, fichaLocked:state.fichaLocked||0, cardioPref:state.cardioPref, split:state.split,
@@ -3861,6 +3900,7 @@ function restoreSetup(){
   if(!setupSnap) return;
   state.step=setupSnap.step; state.body=setupSnap.body; state.exp=setupSnap.exp;
   state.age=setupSnap.age; state.weight=setupSnap.weight; state.height=setupSnap.height;
+  state.ageText=setupSnap.ageText||metricText(state.age); state.weightText=setupSnap.weightText||metricText(state.weight); state.heightText=setupSnap.heightText||metricText(state.height); state.targetText=setupSnap.targetText||"";
   state.meals=setupSnap.meals; state.circ=Object.assign({}, setupSnap.circ);
   state.days=new Set(setupSnap.days); state.focus=setupSnap.focus;
   state.goals=new Set(setupSnap.goals); state.groups=new Set(setupSnap.groups);
@@ -4388,9 +4428,9 @@ function setupHTML(){
     <button class="card ${state.body==="MALE"?"on":""}" data-body="MALE"><b>Homem</b><span class="sub">Mais compostos de empurrar e puxar.</span></button>
     <button class="card ${state.body==="FEMALE"?"on":""}" data-body="FEMALE"><b>Mulher</b><span class="sub">Mais glúteo, posterior e pernas.</span></button>`;
   else if(state.step===2) body=`<h3>Informações</h3><p class="sub">Idade, peso e altura entram no IMC e na TMB. O peso-alvo puxa superávit ou déficit.</p>
-    ${field("age","Idade","anos",state.age,"28")}
-    <div class="grid2">${field("weight","Peso","kg",state.weight,"75")}${field("height","Altura","cm",state.height,"175 ou 1,75")}</div>
-    ${field("target","Peso que você quer","kg",state.targetWeight||"","manter o atual")}
+    ${field("age","Idade","anos",state.ageText||"","28")}
+    <div class="grid2">${field("weight","Peso","kg",state.weightText||"","75")}${field("height","Altura","cm",state.heightText||"","175 ou 1,75")}</div>
+    ${field("target","Peso que você quer","kg",state.targetText||"","manter o atual")}
     <p class="sub">Quer que eu cuide da comida também?</p>
     <div class="chips">
       <button class="chip ${nutritionOn()?"on":""}" data-nutri="1" type="button">Sim, treino e comida</button>
@@ -4438,7 +4478,7 @@ function setupHTML(){
     `<h2>Pronto. Esse é o seu programa.</h2><p class="sub">${coachExplain()}</p>
      <p class="lime">${nutritionOn()?`TMB ${m.bmr} · TDEE ${m.tdee} · `:""}${weeklySets()} séries/semana por grupo.${nutritionOn()?"":" Sem cardápio."}</p>`;
   }
-  const metricsOk=state.age>=14&&state.age<=80&&state.weight>=40&&state.height>=140;
+  const metricsOk=setupMetricsOk();
   const can=state.step===1?!!state.body:state.step===2?metricsOk:state.step===6?state.goals.size>0&&(!state.goals.has("SPECIFIC_GROUPS")||state.groups.size>0):state.step===7?!!state.exp:state.step===9?n>=3&&n<=6:state.step===11?!state.generating:true;
   const cta=state.step===0?"Vamos":state.step===10&&(state.prefAsk||0)>=2?"Gerar meu treino":state.step===11?"Começar":"Continuar";
   const cancelCopy=state.adjusting?"Cancelar · manter o programa atual":"Cancelar";
@@ -4967,10 +5007,30 @@ function bindSetup(){
     if(state.supps.has(k)) state.supps.delete(k); else state.supps.add(k);
     render();
   });
-  const age=document.getElementById("age"); if(age) age.oninput=()=>{state.age=+age.value||0;};
-  const weight=document.getElementById("weight"); if(weight) weight.oninput=()=>{state.weight=+String(weight.value).replace(",",".")||0;};
-  const height=document.getElementById("height"); if(height) height.oninput=()=>{state.height=parseHeight(height.value);};
-  const target=document.getElementById("target"); if(target) target.oninput=()=>{state.targetWeight=+String(target.value).replace(",",".")||0;};
+  const age=document.getElementById("age"); if(age) age.oninput=()=>{
+    state.ageText=String(age.value).replace(/\D/g,"").slice(0,3);
+    age.value=state.ageText;
+    state.age=+state.ageText||0;
+    syncSetupContinue();
+  };
+  const weight=document.getElementById("weight"); if(weight) weight.oninput=()=>{
+    state.weightText=cleanDecimal(weight.value);
+    weight.value=state.weightText;
+    state.weight=parseFloat(String(state.weightText).replace(",","."))||0;
+    syncSetupContinue();
+  };
+  const height=document.getElementById("height"); if(height) height.oninput=()=>{
+    state.heightText=cleanDecimal(height.value);
+    height.value=state.heightText;
+    state.height=parseHeight(state.heightText);
+    syncSetupContinue();
+  };
+  const target=document.getElementById("target"); if(target) target.oninput=()=>{
+    state.targetText=cleanDecimal(target.value);
+    target.value=state.targetText;
+    state.targetWeight=parseFloat(String(state.targetText).replace(",","."))||0;
+    syncSetupContinue();
+  };
   ["biceps","triceps","chest","legs","glutes"].forEach(k=>{
     const el=document.getElementById("c-"+k); if(el) el.oninput=()=>{state.circ[k]=el.value;};
   });
@@ -5212,7 +5272,7 @@ function bindApp(){
     if(state.sound!=="off") playCue(state.sound, true);
     render();
   });
-  const adjust=document.getElementById("adjust"); if(adjust) adjust.onclick=()=>{ clearInterval(restTimer); stopHold(); stopCount(); snapshotSetup(); state.adjusting=true; state.onboarded=false; state.step=2; state.lifeAsk=0; state.prefAsk=0; state.tab="today"; state.mealUi=null; state.extras=[]; render(); };
+  const adjust=document.getElementById("adjust"); if(adjust) adjust.onclick=()=>{ clearInterval(restTimer); stopHold(); stopCount(); snapshotSetup(); state.adjusting=true; state.onboarded=false; state.step=2; state.lifeAsk=0; state.prefAsk=0; state.ageText=metricText(state.age); state.weightText=metricText(state.weight); state.heightText=metricText(state.height); state.targetText=state.targetWeight?metricText(state.targetWeight):""; state.tab="today"; state.mealUi=null; state.extras=[]; render(); };
   const bakout=document.getElementById("bakout"); if(bakout) bakout.onclick=()=>saveLocalBackup();
   const bakin=document.getElementById("bakin"); if(bakin) bakin.onclick=()=>pickLocalBackup();
   const bakyes=document.getElementById("bakyes"); if(bakyes) bakyes.onclick=()=>{
@@ -5239,7 +5299,10 @@ function bindApp(){
     state.history=[]; state.foodHistory=[];
     state.extras=[]; state.shopGot=new Set();
     state.workout=null; state.finished=false; state.resting=false;
-    state.adjusting=false; state.onboarded=false; state.step=0; state.body=null; state.exp=null; state.tab="today"; state.mealUi=null; render();
+    state.adjusting=false; state.onboarded=false; state.step=0; state.body=null; state.exp=null;
+    state.age=0; state.weight=0; state.height=0; state.targetWeight=0;
+    state.ageText=""; state.weightText=""; state.heightText=""; state.targetText="";
+    state.tab="today"; state.mealUi=null; render();
   };
   const makereport=document.getElementById("makereport"); if(makereport) makereport.onclick=()=>{ state.reportOpen=true; state.reportScope=null; render(); };
   const savetape=document.getElementById("savetape"); if(savetape) savetape.onclick=()=>logTape();
@@ -5426,13 +5489,14 @@ function bootSession(){
     const p=JSON.parse(localStorage.getItem("proset_session")||"null");
     if(!p) return;
     state.body=p.body; state.exp=p.exp; state.age=p.age; state.weight=p.weight; state.height=p.height; state.meals=p.meals||4;
+    state.ageText=metricText(state.age); state.weightText=metricText(state.weight); state.heightText=metricText(state.height);
     state.circ=p.circ||state.circ;
     if(Array.isArray(p.days) && p.days.length) state.days=new Set(p.days);
     state.focus=p.focus||"HYPERTROPHY";
     state.goals=new Set(p.goals||["HYPERTROPHY"]); state.groups=new Set(p.groups||[]);
     state.avoided=new Set(p.avoided||[]); state.adapted=new Set(p.adapted||[]);
     state.autoRest=p.autoRest!==false; state.autoFicha=p.autoFicha!==false; state.fichaLocked=p.fichaLocked||0; state.sound=p.sound||"spark"; state.voice=p.voice!==false; state.proximity=p.proximity!==false; state.askFeel=p.askFeel!==false; state.oled=p.oled!==false; state.notifyTrain=p.notifyTrain!==false; state.notifyTrainAt=p.notifyTrainAt||"17:30"; state.notifyWater=p.notifyWater!==false; state.notifyRest=p.notifyRest!==false; state.waterGlass=waterGlassClamp(p.waterGlass||250); state.split=p.split||"ABC"; state.cardioPref=p.cardioPref||"TREADMILL";
-    state.targetWeight=p.targetWeight||0; state.dayActivity=p.dayActivity||"DESK"; state.sleepBand=p.sleepBand||"GOOD"; state.sessionLen=p.sessionLen||"STANDARD"; state.trainPlace=p.trainPlace||"GYM"; state.dietStyle=p.dietStyle||"OMNIVORE"; state.nutrition=p.nutrition!==false; state.supps=new Set(p.supps||[]);
+    state.targetWeight=p.targetWeight||0; state.targetText=state.targetWeight?metricText(state.targetWeight):""; state.dayActivity=p.dayActivity||"DESK"; state.sleepBand=p.sleepBand||"GOOD"; state.sessionLen=p.sessionLen||"STANDARD"; state.trainPlace=p.trainPlace||"GYM"; state.dietStyle=p.dietStyle||"OMNIVORE"; state.nutrition=p.nutrition!==false; state.supps=new Set(p.supps||[]);
     state.onboarded=!!p.onboarded;
     extrasToday();
     state.shopGot=shopSet();
@@ -5463,6 +5527,7 @@ function bootSession(){
 function runDemo(){
   splashDemo=true;
   state.body="MALE"; state.exp="INTERMEDIATE"; state.age=28; state.weight=82; state.height=178;
+  state.ageText="28"; state.weightText="82"; state.heightText="178";
   state.meals=4; state.goals=new Set(["HYPERTROPHY"]); state.focus="HYPERTROPHY";
   state.days=new Set(["MONDAY","TUESDAY","THURSDAY","FRIDAY"]);
   state.adapted=new Set(); state.avoided=new Set(); state.groups=new Set();
