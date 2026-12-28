@@ -269,8 +269,7 @@ private fun YoutubePhoto(uri: String?, contentDescription: String?, modifier: Mo
                 LaunchedEffect(next) { src = next }
             }
             PhotoFrame(Modifier.fillMaxSize())
-        },
-        fallback = { PhotoFrame(Modifier.fillMaxSize()) }
+        }
     )
 }
 

@@ -28,7 +28,6 @@ import com.proset.app.platform.RestCue
 import com.proset.app.platform.notify.RestTimerNotification
 import com.proset.app.platform.work.RestTimerWorker
 import com.proset.app.widget.WidgetBridge
-import com.proset.app.widget.WidgetBridge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
